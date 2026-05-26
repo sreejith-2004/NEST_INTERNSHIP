@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block start %}
+
+<div class="container mt-5 col-5">
+
+    <form class="mx-auto card p-4 shadow-lg" method="post">
+
+        {% csrf_token %}
+
+        <h4>Update Expense</h4>
+
+        <hr>
+
+        <div class="form-group">
+
+            <label>Expenses Reason</label>
+
+            <input
+                type="text"
+                name="name"
+                value="{{expense.name}}"
+                class="form-control"
+                required>
+
+        </div>
+
+        <div class="form-group">
+
+            <label>Amount</label>
+
+            <input
+                type="number"
+                name="price"
+                value="{{expense.price}}"
+                class="form-control"
+                required>
+
+        </div>
+
+        <div class="d-flex" style="gap: 10px;">
+
+            <button type="submit" class="btn btn-danger">
+
+                Update
+
+            </button>
+
+            <a href="{% url 'expenses' %}" class="btn" style="background:var(--surface2); border:1px solid var(--border-bright); color:var(--text);">
+
+                ← Back
+
+            </a>
+
+        </div>
+
+    </form>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,522 @@
+{% extends "base.html" %}
+
+{% block profile_btn %}
+<div class="profile-wrapper">
+    <button class="profile-btn" id="profileBtn" onclick="toggleProfile()">
+        <span class="profile-avatar">{{ request.user.username|first|upper }}</span>
+        <span class="profile-name">{{ request.user.username }}</span>
+        <span class="profile-caret">▾</span>
+    </button>
+    <div class="profile-dropdown" id="profileDropdown">
+        <div class="profile-dropdown-header">
+            <span class="profile-dropdown-avatar">{{ request.user.username|first|upper }}</span>
+            <div>
+                <div class="profile-dropdown-name">{{ request.user.username }}</div>
+                <div class="profile-dropdown-email">{{ request.user.email }}</div>
+            </div>
+        </div>
+        <hr class="profile-divider">
+        <div class="profile-dropdown-item theme-toggle-row" onclick="toggleTheme()">
+            <span>Appearance</span>
+            <span class="theme-toggle-pill">
+                <span class="theme-icon">🌙</span>
+                <span class="theme-toggle-track"><span class="theme-toggle-thumb"></span></span>
+            </span>
+        </div>
+        <hr class="profile-divider" style="margin-top:0;">
+        <a href="{% url 'logout' %}" class="profile-dropdown-item logout-item">↩ Logout</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block tab_bar %}
+    <button class="tab-btn active" onclick="switchTab('add-expense', this)">➕ Add Expense</button>
+    <button class="tab-btn" onclick="switchTab('budget', this)">💰 Budget</button>
+    <button class="tab-btn" onclick="switchTab('line-chart', this)">📈 Line Chart</button>
+    <button class="tab-btn" onclick="switchTab('bar-chart', this)">📊 Bar Chart</button>
+    <button class="tab-btn" onclick="switchTab('expense-table', this)">🧾 Table</button>
+{% endblock %}
+
+{% block start %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<div class="container tab-container" style="max-width:980px;">
+
+    <!-- ── Flash Messages ── -->
+    {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="close" data-dismiss="alert">&times;</button>
+        </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- ══════════════════════════════════════
+         TAB 1 — Add Expense
+    ══════════════════════════════════════ -->
+    <div class="tab-panel active" id="tab-add-expense">
+
+        <!-- Quick stats row -->
+        <div class="quick-stats fade-in">
+            <div class="stat-card">
+                <span class="stat-val">₹{{ selected_spent|default:"0" }}</span>
+                <span class="stat-lbl">This Month</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-val">₹{{ selected_budget|default:"0" }}</span>
+                <span class="stat-lbl">Budget Set</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-val" id="quickRemaining">—</span>
+                <span class="stat-lbl">Remaining</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-val">{{ expenses|length }}</span>
+                <span class="stat-lbl">Entries</span>
+            </div>
+        </div>
+
+        <!-- Add expense form -->
+        <div class="card p-4 shadow-lg mb-4 fade-in">
+            <div class="section-chip">✦ New Entry</div>
+            <h4 class="mb-3">Record an Expense</h4>
+            <hr>
+            <form method="post">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label>Expense Reason</label>
+                    <input type="text" name="name" class="form-control" placeholder="e.g. Groceries, Rent, Fuel…" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-6">
+                        <label>Amount (₹)</label>
+                        <input type="number" name="price" class="form-control" placeholder="0.00" required>
+                    </div>
+                    <div class="form-group col-md-6">
+                        <label>Date</label>
+                        <input type="date" name="date" id="expenseDate" class="form-control" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success px-4">➕ Add Expense</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+         TAB 2 — Budget
+    ══════════════════════════════════════ -->
+    <div class="tab-panel" id="tab-budget">
+        <div class="card p-4 shadow-lg mb-4 budget-card fade-in">
+            <div class="section-chip">✦ Monthly Budget</div>
+            <h4 class="mb-1">
+                Set Your Budget
+                <small class="text-muted" style="font-size:.75rem; font-weight:400;" id="budgetMonthLabel">
+                    {{ current_month }} {{ current_year }}
+                </small>
+            </h4>
+            <hr>
+
+            <form method="post" action="{% url 'set_budget' %}">
+                {% csrf_token %}
+
+                <div class="d-flex align-items-center mb-4" style="gap:.75rem; flex-wrap:wrap;">
+                    <label class="mb-0" style="font-size:.78rem; white-space:nowrap; text-transform:uppercase; letter-spacing:.06em; color:var(--label);">Select Month:</label>
+                    <select name="budget_month" id="budgetMonthSel" class="form-control form-control-sm" style="width:145px;">
+                        {% for m in budget_month_choices %}
+                        <option value="{{ m.value }}" {% if m.value == selected_budget_key %}selected{% endif %}>
+                            {{ m.label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mb-4">
+                    <span class="badge-pill-custom budget-pill">Budget: ₹<span id="selBudget">{{ selected_budget }}</span></span>
+                    <span class="badge-pill-custom spent-pill">Spent: ₹<span id="selSpent">{{ selected_spent }}</span></span>
+                    <span class="badge-pill-custom" id="selRemBadge">
+                        <span id="selRemText"></span>
+                    </span>
+                </div>
+
+                <!-- Progress bar -->
+                <div style="margin-bottom:20px;">
+                    <div style="height:8px; background:var(--surface2); border-radius:99px; overflow:hidden;">
+                        <div id="budgetProgress" style="height:100%; border-radius:99px; background:linear-gradient(90deg, var(--accent), var(--accent2)); transition:width .5s;"></div>
+                    </div>
+                    <div style="font-size:.72rem; color:var(--muted); margin-top:6px;" id="budgetProgressLabel"></div>
+                </div>
+
+                <div class="input-group">
+                    <div class="input-group-prepend"><span class="input-group-text">₹</span></div>
+                    <input type="number" name="budget_amount" id="budgetAmountInput" class="form-control"
+                           placeholder="Set budget for selected month"
+                           value="{{ selected_budget }}" min="0" required>
+                    <div class="input-group-append">
+                        <button type="submit" class="btn btn-primary">Set Budget</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+         TAB 3 — Line Chart
+    ══════════════════════════════════════ -->
+    <div class="tab-panel" id="tab-line-chart">
+        <div class="card p-4 shadow-lg mb-4 fade-in">
+            <div class="section-chip">✦ Trend View</div>
+            <h4 class="mb-1">Budget vs Expenses</h4>
+            <p class="text-muted small mb-3">Last 6 months — hover for details</p>
+            <div style="position:relative; height:360px;">
+                <canvas id="budgetChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+         TAB 4 — Bar Chart
+    ══════════════════════════════════════ -->
+    <div class="tab-panel" id="tab-bar-chart">
+        <div class="card p-4 shadow-lg mb-4 fade-in">
+            <div class="section-chip">✦ Monthly Breakdown</div>
+            <h4 class="mb-1">📊 <span id="barMonthLabel"></span></h4>
+            <p class="text-muted small mb-3">Budget · Spent · Remaining — grouped view</p>
+            <div class="d-flex align-items-start" style="gap:1.5rem; flex-wrap:wrap;">
+                <div style="flex:1; min-width:260px;">
+                    <div style="position:relative; height:360px;">
+                        <canvas id="groupedBar"></canvas>
+                    </div>
+                </div>
+                <div class="month-picker-panel">
+                    <p class="picker-title">Select Month</p>
+                    <ul class="month-list" id="barMonthList"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+         TAB 5 — Expense Table
+    ══════════════════════════════════════ -->
+    <div class="tab-panel" id="tab-expense-table">
+        <div class="mb-3 d-flex align-items-center justify-content-between flex-wrap" style="gap:10px;">
+            <div class="section-chip mb-0">✦ All Expenses</div>
+            <a href="{% url 'pdf' %}" class="btn btn-primary btn-sm">⬇ Export PDF Report</a>
+        </div>
+
+        <div class="card shadow-lg mb-5 fade-in" style="overflow:hidden;">
+            <!-- Search / filter bar -->
+            <div style="padding:14px 16px; border-bottom:1px solid var(--border);">
+                <input type="text" id="tableSearch" class="form-control"
+                       placeholder="🔍  Search expenses…" style="max-width:320px;">
+            </div>
+
+            <div style="overflow-x:auto;">
+                <table class="table table-hover mb-0" id="expenseTable">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Expense Reason</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for expense in expenses %}
+                        <tr>
+                            <td style="color:var(--muted); font-family:var(--font-mono); font-size:.8rem;">{{ forloop.counter }}</td>
+                            <td style="font-weight:500;">{{ expense.name }}</td>
+                            <td style="font-family:var(--font-mono); color:var(--accent); font-weight:600;">₹ {{ expense.price }}</td>
+                            <td style="color:var(--muted); font-size:.85rem;">{{ expense.date|default:"—" }}</td>
+                            <td>
+                                <a href="/delete_expense/{{ expense.id }}" class="btn btn-danger btn-sm">Delete</a>
+                                <a href="/update_expense/{{ expense.id }}" class="btn btn-success btn-sm ml-1">Edit</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        {% if not expenses %}
+                        <tr>
+                            <td colspan="5" class="text-center py-5" style="color:var(--muted);">
+                                <div style="font-size:2rem; margin-bottom:8px;">🧾</div>
+                                No expenses yet. Add one above!
+                            </td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div><!-- /container -->
+
+
+<!-- ══════════════════════════════════════
+     SCRIPTS
+══════════════════════════════════════ -->
+<script>
+(function () {
+
+    /* ── Default date to today ── */
+    const d = document.getElementById('expenseDate');
+    if (d) d.value = new Date().toISOString().split('T')[0];
+
+    /* ── Quick Remaining stat ── */
+    const budget = {{ selected_budget|default:0 }};
+    const spent  = {{ selected_spent|default:0 }};
+    const rem    = budget - spent;
+    const qr = document.getElementById('quickRemaining');
+    if (qr) {
+        qr.textContent = '₹' + Math.abs(rem).toLocaleString();
+        qr.style.color = rem >= 0 ? 'var(--green)' : 'var(--red)';
+    }
+
+    /* ── Django data ── */
+    const allLabels   = {{ chart_labels   | safe }};
+    const allBudgets  = {{ chart_budgets  | safe }};
+    const allExpenses = {{ chart_expenses | safe }};
+
+    function isDark()     { return !document.body.classList.contains('light'); }
+    function gridColor()  { return isDark() ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)'; }
+    function labelColor() { return isDark() ? '#a0a8bc' : '#5a6278'; }
+
+    /* ── Line Chart ── */
+    const lineChart = new Chart(
+        document.getElementById('budgetChart').getContext('2d'), {
+        type: 'line',
+        data: {
+            labels: allLabels,
+            datasets: [
+                {
+                    label: 'Budget (₹)',
+                    data: allBudgets,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59,130,246,0.07)',
+                    borderWidth: 2.5,
+                    pointRadius: 5, pointHoverRadius: 7,
+                    pointBackgroundColor: '#3b82f6',
+                    tension: 0.38, fill: true,
+                },
+                {
+                    label: 'Expenses (₹)',
+                    data: allExpenses,
+                    borderColor: '#f59e0b',
+                    backgroundColor: 'rgba(245,158,11,0.07)',
+                    borderWidth: 2.5,
+                    pointRadius: 5, pointHoverRadius: 7,
+                    pointBackgroundColor: allExpenses.map((e, i) =>
+                        e > allBudgets[i] ? '#ef4444' : '#f59e0b'),
+                    tension: 0.38, fill: true,
+                },
+            ],
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { labels: { color: labelColor(), font: { size: 13, family: 'Sora' } } },
+                tooltip: {
+                    backgroundColor: isDark() ? '#1a1e2a' : '#ffffff',
+                    titleColor: isDark() ? '#e8eaf0' : '#1a1e2a',
+                    bodyColor:  isDark() ? '#a0a8bc' : '#5a6278',
+                    borderColor: 'rgba(255,255,255,0.1)',
+                    borderWidth: 1,
+                    callbacks: { label: c => `  ₹${c.parsed.y.toLocaleString()}` }
+                }
+            },
+            scales: {
+                x: { grid: { color: gridColor() }, ticks: { color: labelColor(), font: { family: 'Sora' } } },
+                y: {
+                    beginAtZero: true,
+                    grid: { color: gridColor() },
+                    ticks: { color: labelColor(), callback: v => '₹' + v.toLocaleString(), font: { family: 'Space Mono' } }
+                }
+            }
+        }
+    });
+
+    /* ── Grouped Bar Chart ── */
+    let barSelectedIdx = allLabels.length - 1;
+
+    function barDataForIdx(i) {
+        const budget    = allBudgets[i]  || 0;
+        const spent     = allExpenses[i] || 0;
+        const remaining = Math.max(0, budget - spent);
+        return { budget, spent, remaining };
+    }
+
+    const barCtx   = document.getElementById('groupedBar').getContext('2d');
+    const initData = barDataForIdx(barSelectedIdx);
+
+    const groupedBarChart = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+            labels: ['Budget', 'Spent', 'Remaining'],
+            datasets: [
+                {
+                    label: 'Budget (₹)',
+                    data: [initData.budget, null, null],
+                    backgroundColor: 'rgba(59,130,246,0.75)',
+                    borderColor:     '#3b82f6',
+                    borderWidth: 0, borderRadius: 8, borderSkipped: false,
+                },
+                {
+                    label: 'Spent (₹)',
+                    data: [null, initData.spent, null],
+                    backgroundColor: initData.spent > initData.budget
+                        ? 'rgba(239,68,68,0.75)' : 'rgba(245,158,11,0.75)',
+                    borderColor: initData.spent > initData.budget
+                        ? '#ef4444' : '#f59e0b',
+                    borderWidth: 0, borderRadius: 8, borderSkipped: false,
+                },
+                {
+                    label: 'Remaining (₹)',
+                    data: [null, null, initData.remaining],
+                    backgroundColor: 'rgba(16,185,129,0.75)',
+                    borderColor:     '#10b981',
+                    borderWidth: 0, borderRadius: 8, borderSkipped: false,
+                },
+            ],
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { labels: { color: labelColor(), font: { size: 13, family: 'Sora' } } },
+                tooltip: {
+                    backgroundColor: isDark() ? '#1a1e2a' : '#ffffff',
+                    titleColor: isDark() ? '#e8eaf0' : '#1a1e2a',
+                    bodyColor:  isDark() ? '#a0a8bc' : '#5a6278',
+                    borderColor: 'rgba(255,255,255,0.1)',
+                    borderWidth: 1,
+                    callbacks: {
+                        label: c => c.parsed.y !== null ? `  ₹${c.parsed.y.toLocaleString()}` : ''
+                    }
+                }
+            },
+            scales: {
+                x: { grid: { color: gridColor() }, ticks: { color: labelColor(), font: { family: 'Sora', size: 13 } } },
+                y: {
+                    beginAtZero: true,
+                    grid: { color: gridColor() },
+                    ticks: { color: labelColor(), callback: v => '₹' + v.toLocaleString(), font: { family: 'Space Mono' } }
+                }
+            }
+        }
+    });
+
+    function renderBar(i) {
+        const { budget, spent, remaining } = barDataForIdx(i);
+        document.getElementById('barMonthLabel').textContent = allLabels[i];
+        groupedBarChart.data.datasets[0].data = [budget, null, null];
+        groupedBarChart.data.datasets[1].data = [null, spent, null];
+        groupedBarChart.data.datasets[1].backgroundColor =
+            spent > budget ? 'rgba(239,68,68,0.75)' : 'rgba(245,158,11,0.75)';
+        groupedBarChart.data.datasets[2].data = [null, null, remaining];
+        groupedBarChart.update();
+    }
+
+    renderBar(barSelectedIdx);
+
+    const barMonthList = document.getElementById('barMonthList');
+    allLabels.forEach((label, i) => {
+        const li = document.createElement('li');
+        li.className   = 'month-item' + (i === barSelectedIdx ? ' active' : '');
+        li.textContent = label;
+        li.addEventListener('click', () => {
+            barSelectedIdx = i;
+            document.querySelectorAll('#barMonthList .month-item')
+                    .forEach(el => el.classList.remove('active'));
+            li.classList.add('active');
+            renderBar(i);
+        });
+        barMonthList.appendChild(li);
+    });
+
+    /* ── Theme toggle — refresh both charts ── */
+    const origToggle = window.toggleTheme;
+    window.toggleTheme = function () {
+        origToggle();
+        setTimeout(() => {
+            const gc = gridColor(), lc = labelColor();
+            [lineChart, groupedBarChart].forEach(chart => {
+                chart.options.scales.x.grid.color         = gc;
+                chart.options.scales.y.grid.color         = gc;
+                chart.options.scales.x.ticks.color        = lc;
+                chart.options.scales.y.ticks.color        = lc;
+                chart.options.plugins.legend.labels.color = lc;
+                chart.update();
+            });
+        }, 50);
+    };
+
+    /* ── Expose for resize on tab switch ── */
+    window._lineChart       = lineChart;
+    window._groupedBarChart = groupedBarChart;
+
+    /* ── Table search ── */
+    const searchInput = document.getElementById('tableSearch');
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            const q = this.value.toLowerCase();
+            document.querySelectorAll('#expenseTable tbody tr').forEach(row => {
+                row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+            });
+        });
+    }
+
+})();
+</script>
+
+<script>
+(function () {
+    const budgetData = {{ budget_month_data | safe }};
+    const sel        = document.getElementById('budgetMonthSel');
+    const amtInput   = document.getElementById('budgetAmountInput');
+    const selBudget  = document.getElementById('selBudget');
+    const selSpent   = document.getElementById('selSpent');
+    const selRemText = document.getElementById('selRemText');
+    const selRemBadge= document.getElementById('selRemBadge');
+    const monthLabel = document.getElementById('budgetMonthLabel');
+    const progressBar= document.getElementById('budgetProgress');
+    const progressLbl= document.getElementById('budgetProgressLabel');
+
+    function updateBadges(key) {
+        const d      = budgetData[key] || { label:'', budget:0, spent:0 };
+        const budget = d.budget;
+        const spent  = d.spent;
+        const rem    = budget - spent;
+        selBudget.textContent  = budget.toLocaleString();
+        selSpent.textContent   = spent.toLocaleString();
+        monthLabel.textContent = d.label;
+        amtInput.value         = budget;
+
+        /* Progress bar */
+        const pct = budget > 0 ? Math.min(100, (spent / budget * 100)) : 0;
+        if (progressBar) {
+            progressBar.style.width = pct + '%';
+            progressBar.style.background = pct > 90
+                ? 'linear-gradient(90deg,#ef4444,#f87171)'
+                : pct > 70
+                    ? 'linear-gradient(90deg,#f59e0b,#fb923c)'
+                    : 'linear-gradient(90deg,#10b981,#34d399)';
+        }
+        if (progressLbl) progressLbl.textContent = pct.toFixed(1) + '% of budget used';
+
+        if (rem >= 0) {
+            selRemText.textContent = 'Remaining: ₹' + rem.toLocaleString();
+            selRemBadge.className  = 'badge-pill-custom remaining-pill';
+        } else {
+            selRemText.textContent = 'Over by: ₹' + Math.abs(rem).toLocaleString();
+            selRemBadge.className  = 'badge-pill-custom over-pill';
+        }
+    }
+
+    if (sel) updateBadges(sel.value);
+    if (sel) sel.addEventListener('change', () => updateBadges(sel.value));
+})();
+</script>
+
+{% endblock %}

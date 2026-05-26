@@ -1,0 +1,85 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@4.5.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+
+    <div class="bg-dots"></div>
+
+    <!-- ── Top navbar ── -->
+    <nav class="topnav">
+        <span class="topnav-brand">💸 Expense Tracker</span>
+        <div class="topnav-actions">
+            {% block profile_btn %}{% endblock %}
+        </div>
+    </nav>
+
+    <!-- ── Tab bar ── -->
+    <div class="tab-bar">
+        {% block tab_bar %}{% endblock %}
+    </div>
+
+    {% block start %}{% endblock %}
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.5.1/dist/jquery.slim.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.5.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        /* ── Tab switching ── */
+        function switchTab(id, btn) {
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('tab-' + id).classList.add('active');
+            btn.classList.add('active');
+            if (id === 'line-chart' && window._lineChart)       window._lineChart.resize();
+            if (id === 'bar-chart'  && window._groupedBarChart) window._groupedBarChart.resize();
+        }
+
+        /* ── Profile dropdown ── */
+        function toggleProfile() {
+            document.getElementById('profileDropdown').classList.toggle('open');
+        }
+        document.addEventListener('click', function(e) {
+            const wrapper = document.querySelector('.profile-wrapper');
+            if (wrapper && !wrapper.contains(e.target))
+                document.getElementById('profileDropdown')?.classList.remove('open');
+        });
+
+        /* ── Theme toggle ── */
+        function toggleTheme() {
+            document.body.classList.toggle('light');
+            const isLight = document.body.classList.contains('light');
+            localStorage.setItem('theme', isLight ? 'light' : 'dark');
+            const icon = isLight ? '☀️' : '🌙';
+            document.querySelectorAll('.theme-icon').forEach(el => el.textContent = icon);
+        }
+
+        window.onload = function () {
+            const theme = localStorage.getItem('theme');
+            if (theme === 'light') {
+                document.body.classList.add('light');
+                document.querySelectorAll('.theme-icon').forEach(el => el.textContent = '☀️');
+            }
+        };
+
+        /* ── Scroll fade-in ── */
+        const elements = document.querySelectorAll('.fade-in');
+        function showOnScroll() {
+            elements.forEach(el => {
+                const rect = el.getBoundingClientRect();
+                if (rect.top < window.innerHeight - 80) el.classList.add('show');
+            });
+        }
+        window.addEventListener('scroll', showOnScroll);
+        window.addEventListener('load', showOnScroll);
+    </script>
+</body>
+</html>
